@@ -110,6 +110,10 @@ With interactive visualizations, configurable inputs, playback controls, and rea
 - Physical memory frame grid, highlighting the exact frame a translated address resolves to
 - Page table view, highlighting the exact page a translated address looked up
 - Page fault detection for addresses referencing pages not currently loaded
+- Manual physical frame occupancy to reserve frames for other processes
+- Non-contiguous page allocation using available physical memory frames
+- Allocation of as many pages as possible when available frames are insufficient, with remaining pages left unmapped
+- Reset functionality to clear manual frame occupancy and restore automatic allocation
 
 ---
 
