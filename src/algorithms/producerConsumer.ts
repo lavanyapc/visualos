@@ -17,65 +17,59 @@ export interface PCSimulationResult {
   bufferSize: number
 }
 
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
+
+const isPositiveInteger = (n: number) => Number.isInteger(n) && n > 0
+
 export function simulateProducerConsumer(
   bufferSize: number,
   producerSpeed: number,
   consumerSpeed: number,
   totalTicks: number,
 ): PCSimulationResult {
+  // invalid input gives no steps; throwing here would crash the React view
+  if (![bufferSize, producerSpeed, consumerSpeed, totalTicks].every(isPositiveInteger)) {
+    return { steps: [], bufferSize }
+  }
+
+  // one cycle = producerTurns producer turns, then consumerTurns consumer turns
+  const divisor = gcd(producerSpeed, consumerSpeed)
+  const producerTurns = producerSpeed / divisor
+  const consumerTurns = consumerSpeed / divisor
+
   const buffer: (number | null)[] = new Array(bufferSize).fill(null)
   const steps: PCStep[] = []
 
-  let nextItem = 0
+  let head = 0 // next slot to consume
+  let tail = 0 // next slot to fill
   let producedCount = 0
   let consumedCount = 0
-  let producerCredits = 0
-  let consumerCredits = 0
-
-  const firstEmptySlot = () => buffer.indexOf(null)
-  const firstFilledSlot = () => buffer.findIndex((b) => b !== null)
 
   for (let tick = 0; tick < totalTicks; tick++) {
-    producerCredits += producerSpeed
-    consumerCredits += consumerSpeed
-
-    const producerTurn = producerCredits >= consumerCredits
-    producerCredits = 0
-    consumerCredits = 0
+    const producerTurn = tick % (producerTurns + consumerTurns) < producerTurns
+    const occupied = producedCount - consumedCount
+    let action: PCAction
 
     if (producerTurn) {
-      const slot = firstEmptySlot()
-      if (slot === -1) {
-        steps.push({ tick, action: { type: 'blocked-full' }, buffer: [...buffer], producedCount, consumedCount })
+      if (occupied === bufferSize) {
+        action = { type: 'blocked-full' }
       } else {
-        buffer[slot] = nextItem
-        producedCount++
-        steps.push({
-          tick,
-          action: { type: 'produce', item: nextItem },
-          buffer: [...buffer],
-          producedCount,
-          consumedCount,
-        })
-        nextItem++
+        const item = producedCount++
+        buffer[tail] = item
+        tail = (tail + 1) % bufferSize
+        action = { type: 'produce', item }
       }
+    } else if (occupied === 0) {
+      action = { type: 'blocked-empty' }
     } else {
-      const slot = firstFilledSlot()
-      if (slot === -1) {
-        steps.push({ tick, action: { type: 'blocked-empty' }, buffer: [...buffer], producedCount, consumedCount })
-      } else {
-        const item = buffer[slot]!
-        buffer[slot] = null
-        consumedCount++
-        steps.push({
-          tick,
-          action: { type: 'consume', item },
-          buffer: [...buffer],
-          producedCount,
-          consumedCount,
-        })
-      }
+      const item = buffer[head]!
+      buffer[head] = null
+      head = (head + 1) % bufferSize
+      consumedCount++
+      action = { type: 'consume', item }
     }
+
+    steps.push({ tick, action, buffer: [...buffer], producedCount, consumedCount })
   }
 
   return { steps, bufferSize }
