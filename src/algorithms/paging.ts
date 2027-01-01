@@ -11,24 +11,30 @@ export interface PagingSetupResult {
   frames: (number | null)[] // index = frame number, value = page number loaded there (or null if free)
 }
 
-export function setupPaging(processSize: number, pageSize: number, memorySize: number): PagingSetupResult {
-  const numPages = Math.ceil(processSize / pageSize)
-  const numFrames = Math.floor(memorySize / pageSize)
+export function setupPaging(
+  processSize: number,
+  pageSize: number,
+  memorySize: number,
+  occupiedFrames: ReadonlySet<number> = new Set(), // frames held by other processes
+  allocate = true,
+): PagingSetupResult {
+  // A cleared input arrives as 0; treat invalid sizes as "nothing to map".
+  const validPageSize = pageSize > 0
+  const numPages = validPageSize ? Math.max(0, Math.ceil(processSize / pageSize)) : 0
+  const numFrames = validPageSize ? Math.max(0, Math.floor(memorySize / pageSize)) : 0
 
   const frames: (number | null)[] = new Array(numFrames).fill(null)
-  const pageTable: PageTableEntry[] = []
 
+  // Available frames in ascending order. With nothing occupied this is
+  // 0, 1, 2, ... so page N lands in frame N.
+  const freeFrames = frames.map((_, i) => i).filter((i) => !occupiedFrames.has(i))
+
+  const pageTable: PageTableEntry[] = []
   for (let page = 0; page < numPages; page++) {
-    // Simple allocation: fill frames in order, one page per frame, until
-    // physical memory runs out. Any pages beyond that point stay
-    // unmapped (frameNumber: null) — this is what happens when a
-    // process is genuinely larger than available physical memory.
-    if (page < numFrames) {
-      frames[page] = page
-      pageTable.push({ pageNumber: page, frameNumber: page })
-    } else {
-      pageTable.push({ pageNumber: page, frameNumber: null })
-    }
+    // Pages beyond the available frames stay unmapped.
+    const frameNumber = allocate && page < freeFrames.length ? freeFrames[page] : null
+    if (frameNumber !== null) frames[frameNumber] = page
+    pageTable.push({ pageNumber: page, frameNumber })
   }
 
   return { pageSize, numFrames, numPages, pageTable, frames }
