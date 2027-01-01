@@ -42,6 +42,16 @@ export default function BufferView({ step }: Props) {
       <div className="text-xs text-neutral-500 dark:text-neutral-400">
         Produced: {step.producedCount} · Consumed: {step.consumedCount}
       </div>
+      <div className="flex gap-4 text-sm font-semibold">
+        <span>mutex = {step.semaphores.mutex}</span>
+        <span>empty = {step.semaphores.empty}</span>
+        <span>full = {step.semaphores.full}</span>
+      </div>
+      <ol className="list-decimal list-inside text-xs font-mono text-neutral-500 dark:text-neutral-400">
+        {step.operations.map((op, i) => (
+          <li key={i}>{op}</li>
+        ))}
+      </ol>
     </div>
   )
 }

@@ -10,6 +10,8 @@ export interface PCStep {
   buffer: (number | null)[]
   producedCount: number
   consumedCount: number
+  semaphores: { mutex: number; empty: number; full: number } // values after this step
+  operations: string[] // semaphore operations performed in this step, in order
 }
 
 export interface PCSimulationResult {
@@ -45,31 +47,64 @@ export function simulateProducerConsumer(
   let producedCount = 0
   let consumedCount = 0
 
+  // simulated semaphores
+  let mutex = 1 // exclusive access to the buffer
+  let empty = bufferSize // number of free slots
+  let full = 0 // number of filled slots
+
   for (let tick = 0; tick < totalTicks; tick++) {
     const producerTurn = tick % (producerTurns + consumerTurns) < producerTurns
-    const occupied = producedCount - consumedCount
+    const operations: string[] = []
     let action: PCAction
 
     if (producerTurn) {
-      if (occupied === bufferSize) {
+      if (empty === 0) {
+        operations.push('wait(empty): empty is 0, so the producer must wait')
         action = { type: 'blocked-full' }
       } else {
+        empty--
+        operations.push(`wait(empty): empty = ${empty}`)
+        mutex--
+        operations.push(`wait(mutex): mutex = ${mutex} (buffer locked)`)
         const item = producedCount++
         buffer[tail] = item
         tail = (tail + 1) % bufferSize
+        operations.push(`add item ${item}`)
+        mutex++
+        operations.push(`signal(mutex): mutex = ${mutex} (buffer unlocked)`)
+        full++
+        operations.push(`signal(full): full = ${full}`)
         action = { type: 'produce', item }
       }
-    } else if (occupied === 0) {
+    } else if (full === 0) {
+      operations.push('wait(full): full is 0, so the consumer must wait')
       action = { type: 'blocked-empty' }
     } else {
+      full--
+      operations.push(`wait(full): full = ${full}`)
+      mutex--
+      operations.push(`wait(mutex): mutex = ${mutex} (buffer locked)`)
       const item = buffer[head]!
       buffer[head] = null
       head = (head + 1) % bufferSize
       consumedCount++
+      operations.push(`remove item ${item}`)
+      mutex++
+      operations.push(`signal(mutex): mutex = ${mutex} (buffer unlocked)`)
+      empty++
+      operations.push(`signal(empty): empty = ${empty}`)
       action = { type: 'consume', item }
     }
 
-    steps.push({ tick, action, buffer: [...buffer], producedCount, consumedCount })
+    steps.push({
+      tick,
+      action,
+      buffer: [...buffer],
+      producedCount,
+      consumedCount,
+      semaphores: { mutex, empty, full },
+      operations,
+    })
   }
 
   return { steps, bufferSize }
