@@ -150,7 +150,7 @@ With interactive visualizations, configurable inputs, playback controls, and rea
 
 - Tick-based, deterministic simulations for all three classic problems
 - **Producer-Consumer:** Configurable buffer size and relative producer/consumer speed; visualizes buffer fill state and blocking (buffer full / buffer empty) conditions
-- **Dining Philosophers:** Configurable philosopher count and think/eat durations; circular table visualization with live Thinking, Hungry, and Eating states, along with fork ownership using lowest-numbered-fork-first ordering to avoid deadlock
+- **Dining Philosophers:** Configurable philosopher count and think/eat durations; circular table visualization with live Thinking, Hungry, and Eating states, per-fork ownership, and semaphore-based synchronization using wait() and signal() with lowest-numbered-fork-first ordering to prevent deadlock.
 - **Readers-Writers:** Editable request queue (read or write, with arrival time); FCFS-fair scheduling that prevents writer starvation, with live active readers, active writer, and waiting queue display
 - Shared Play, Pause, Step, and Reset controls
 - Adjustable simulation speed
