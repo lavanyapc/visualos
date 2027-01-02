@@ -11,6 +11,25 @@ export interface DPSimulationResult {
   numPhilosophers: number
 }
 
+// Binary semaphore guarding one fork
+class Semaphore {
+  holder: number | null = null
+  private queue: number[] = []
+
+  // Returns true if p holds the fork; otherwise p joins the queue
+  wait(p: number): boolean {
+    if (this.holder === null) this.holder = p
+    if (this.holder === p) return true
+    if (!this.queue.includes(p)) this.queue.push(p)
+    return false
+  }
+
+  // Release and hand the fork directly to the next waiter
+  signal(): void {
+    this.holder = this.queue.shift() ?? null
+  }
+}
+
 export function simulateDiningPhilosophers(
   numPhilosophers: number,
   thinkDuration: number,
@@ -18,47 +37,35 @@ export function simulateDiningPhilosophers(
   totalTicks: number,
 ): DPSimulationResult {
   const states: PhilosopherState[] = new Array(numPhilosophers).fill('THINKING')
-  const stateTimer: number[] = new Array(numPhilosophers).fill(thinkDuration)
-  const forkHeldBy: (number | null)[] = new Array(numPhilosophers).fill(null)
-
+  const timer: number[] = new Array(numPhilosophers).fill(thinkDuration)
+  const forks = Array.from({ length: numPhilosophers }, () => new Semaphore())
   const steps: DPStep[] = []
-
-  const leftFork = (p: number) => p
-  const rightFork = (p: number) => (p + 1) % numPhilosophers
 
   for (let tick = 0; tick < totalTicks; tick++) {
     for (let p = 0; p < numPhilosophers; p++) {
-      if (states[p] === 'THINKING') {
-        stateTimer[p]--
-        if (stateTimer[p] <= 0) states[p] = 'HUNGRY'
-      } else if (states[p] === 'HUNGRY') {
-        // Always acquire the LOWER-numbered fork first, regardless of
-        // which is "left" or "right" for this philosopher. This breaks
-        // the circular wait that causes the classic deadlock (everyone
-        // grabbing their left fork simultaneously and waiting forever
-        // for their right).
-        const f1 = Math.min(leftFork(p), rightFork(p))
-        const f2 = Math.max(leftFork(p), rightFork(p))
+      const left = p
+      const right = (p + 1) % numPhilosophers
+      // Lower-numbered fork first: prevents circular wait
+      const first = forks[Math.min(left, right)]
+      const second = forks[Math.max(left, right)]
 
-        if (forkHeldBy[f1] === null && forkHeldBy[f2] === null) {
-          forkHeldBy[f1] = p
-          forkHeldBy[f2] = p
+      if (states[p] === 'THINKING') {
+        if (--timer[p] <= 0) states[p] = 'HUNGRY'
+      } else if (states[p] === 'HUNGRY') {
+        // && ensures we only wait on the second after getting the first
+        if (first.wait(p) && second.wait(p)) {
           states[p] = 'EATING'
-          stateTimer[p] = eatDuration
+          timer[p] = eatDuration
         }
-        // else stays HUNGRY, retries next tick
-      } else if (states[p] === 'EATING') {
-        stateTimer[p]--
-        if (stateTimer[p] <= 0) {
-          forkHeldBy[leftFork(p)] = null
-          forkHeldBy[rightFork(p)] = null
-          states[p] = 'THINKING'
-          stateTimer[p] = thinkDuration
-        }
+      } else if (--timer[p] <= 0) {
+        first.signal()
+        second.signal()
+        states[p] = 'THINKING'
+        timer[p] = thinkDuration
       }
     }
 
-    steps.push({ tick, states: [...states], forkHeldBy: [...forkHeldBy] })
+    steps.push({ tick, states: [...states], forkHeldBy: forks.map(f => f.holder) })
   }
 
   return { steps, numPhilosophers }
